@@ -1,5 +1,12 @@
 # 发布检查清单
 
+## 1.7.1 发布与验证
+
+1. 构建并核对客户端，运行 `npm run check:release`、全量 Node、离线 UI、七组提供商契约、Codex 离线闭环及两个旧宿主契约。另核对 0.3.0-rc.2 的加载和子会话路由。
+2. 将 `dsh-model-shelf-1.7.1.tgz` 冻结到新目录。检查成员、客户端与归档指纹，按该包重跑 rc.2 组件场景，不再重打包。
+3. 用官方 Windows 0.2.2-rc.5 隔离 profile 验证安装、切换、刷新、禁用、重新启用和卸载；用 `node scripts/check-release.mjs --final-desktop <final.tgz> <result.json>` 绑定原始回执。
+4. 通过官方管理器安装同一包到本机 desktop，核对其他依赖、顺序与配置，不自动重启。发布 GitHub 标签 `v1.7.1` 和归档、校验和、脱敏回执三个附件，匿名下载核对，不发布 npm。
+
 ## 1.7.0 发布与验证
 
 1. 构建并核对客户端，运行 `npm run check:release`、全量 Node、浏览器、七线合同、Codex 离线闭环和两个边界宿主合同。

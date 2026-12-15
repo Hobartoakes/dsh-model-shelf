@@ -1,5 +1,21 @@
 # 模型书架 · DSH Model Shelf
 
+## 1.7.1 发布与验证
+
+在 DSH 0.3.0-rc.2 中，可续接子智能体可以从输入栏打开书架切换模型。选择只作用于该子会话，不改变父会话。一次性子智能体没有入口；锁定或无权切换时按钮不可用。
+
+[下载 1.7.1](https://github.com/Hobartoakes/dsh-model-shelf/releases/tag/v1.7.1) · [安装命令](#安装与卸载) · [各线路的选项与限制](docs/PROVIDER-OPTIONS.md)。Codex 共享偏好只在主会话显示，仍需连接器本身兼容宿主。
+
+安装准入 `>=0.0.1-rc.5 <0.3.0-0 || =0.3.0-rc.2`。只新增 0.3.0-rc.2，不需要版本豁免。
+
+| 验证对象 | 结果 | 证据边界 |
+| --- | --- | --- |
+| 官方包契约 | 逐版另查 | 0.0.1-rc.5、0.2.2-rc.5 的目录契约；0.3.0-rc.2 的加载检查与 Web 组件交互，非整机验收。 |
+| 离线 UI | 50/50 | 合成目录，未捕获页面错误 0；不调用在线模型。 |
+| Windows 0.2.2-rc.5 | 查同包记录 | [隔离桌面验证](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.1/release-integrity.json)只对应相同归档。 |
+| 其他桌面宿主 | 未测 | 未在完整 0.3.0-rc.2 桌面或真实账号上验收。 |
+| 最终归档 | 包外验收 | 用[校验和](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.1/SHA256SUMS.txt)与包外记录核对。 |
+
 ## 1.7.0 发布与验证
 
 Codex 订阅在当前模型支持时可设置回答详略、推理摘要和响应速度。只有点击该行「保存」才会写入连接器共享默认值；其他七条线路没有新增写入口。 [各线路的选项与限制](docs/PROVIDER-OPTIONS.md)。
@@ -190,8 +206,8 @@ Codex 订阅在当前模型支持时可设置回答详略、推理摘要和响�
 
 | 项目 | 已验证范围 |
 | --- | --- |
-| DSH 宿主 | 安装范围 `>=0.0.1-rc.5 <0.3.0-0`；实际功能以服务、会话目录和插槽能力为准 |
-| 桌面实测 | Windows x64 0.2.2-rc.5 隔离 pilot；归档身份及未测边界见顶部当前验证 |
+| DSH 宿主 | 原范围 `>=0.0.1-rc.5 <0.3.0-0`，另支持 `0.3.0-rc.2`；功能取决于会话目录和插槽能力 |
+| 桌面实测 | Windows x64 0.2.2-rc.5，见顶部同包记录。rc.2 仅验证官方组件 |
 | 浏览器回归测试 | 本机 Microsoft Edge；浅色、深色和窄窗口 |
 | 必需服务 | 宿主的 `modelDirectories`、`sessions` 和 UI slots；书架沿用原生目录的连接，不要求旧宿主提供 `remote.session` |
 | 替换位置 | `conversation.input.model`，priority `-100` |
@@ -208,21 +224,21 @@ Codex 订阅在当前模型支持时可设置回答详略、推理摘要和响�
 
 桌面版使用 DSH 官方插件管理器安装或升级书架。安装包由 GitHub Releases 提供，不需要 npm 账号，也不需要为插件开启版本豁免。
 
-### 安装 1.6.0
+### 安装 1.7.1
 
-从 [1.7.0 正式版](https://github.com/Hobartoakes/dsh-model-shelf/releases/tag/v1.7.0) 下载预构建归档，可按[SHA-256 校验文件](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.0/SHA256SUMS.txt)核对；不要用 GitHub 自动生成的源码压缩包代替。
+从 [1.7.1 正式版](https://github.com/Hobartoakes/dsh-model-shelf/releases/tag/v1.7.1) 下载预构建归档，可按[SHA-256 校验文件](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.1/SHA256SUMS.txt)核对；不要用 GitHub 自动生成的源码压缩包代替。
 
 ```powershell
-dsh plugin --profile desktop add "https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.0/dsh-model-shelf-1.7.0.tgz" --ignore-scripts
+dsh plugin --profile desktop add "https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.1/dsh-model-shelf-1.7.1.tgz" --ignore-scripts
 ```
 
 如果 CLI 下载受网络限制，可先从 Release 页面下载归档，再使用本地路径（将路径替换为实际归档位置）：
 
 ```powershell
-dsh plugin --profile desktop add "C:/path/to/dsh-model-shelf-1.7.0.tgz" --ignore-scripts
+dsh plugin --profile desktop add "C:/path/to/dsh-model-shelf-1.7.1.tgz" --ignore-scripts
 ```
 
-安装后保存工作，再按宿主提示重新加载；桌面版可自行完全退出并重开 DSH，确认插件版本为 1.6.0。保留内置模型选择器：禁用或卸载书架并重新加载后即恢复原生入口。
+安装后保存工作，再按宿主提示重新加载；桌面版可自行完全退出并重开 DSH，确认插件版本为 1.7.1。保留内置模型选择器：禁用或卸载书架并重新加载后即恢复原生入口。
 
 ```powershell
 dsh plugin --profile desktop remove dsh-model-shelf
@@ -337,7 +353,7 @@ React、ReactDOM 和 playwright-core 仅用于开发测试。插件运行时复�
 
 ## 发布状态
 
-- **当前发行：**[1.7.0 正式版](https://github.com/Hobartoakes/dsh-model-shelf/releases/tag/v1.7.0) · [同包验证记录](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.0/release-integrity.json)。GitHub Release 是发行渠道，不发布到 npm。
+- **当前发行：**[1.7.1 正式版](https://github.com/Hobartoakes/dsh-model-shelf/releases/tag/v1.7.1) · [同包验证记录](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.1/release-integrity.json)。GitHub Release 是发行渠道，不发布到 npm。
 
 - **历史正式版 1.5.3：**[发布和原始附件](https://github.com/Hobartoakes/dsh-model-shelf/releases/tag/v1.5.3) 保持不变；其 rc.3 结果仅适用于当时的包。
 
@@ -361,7 +377,7 @@ React、ReactDOM 和 playwright-core 仅用于开发测试。插件运行时复�
 
 A wide, collapsible model picker for DSH, with Main and Uncommon lists plus a separate Favorites list. Users explicitly move models between lists; no automatic usage-based classification is performed. Each row shows the provider name, provider ID, model name and model ID. Per-provider account notes let you label multiple API accounts on the same platform, saved by provider configuration ID. Preferences are stored in the current browser only; no cross-device synchronization is implemented.
 
-**[1.7.0 release](https://github.com/Hobartoakes/dsh-model-shelf/releases/tag/v1.7.0): Codex subscription preferences.** Save answer detail, reasoning summaries and model-supported speed tiers from the model picker. These are shared connector defaults, not per-session settings. The connector was verified offline, not against an online model. See the [desktop integrity record](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.0/release-integrity.json) for the exact archive.
+**[1.7.1 release](https://github.com/Hobartoakes/dsh-model-shelf/releases/tag/v1.7.1): Model selection for continuable subagents on DSH 0.3.0-rc.2.** The host changes the child model only. One-shot children have no picker. Codex connector defaults remain accessible from primary sessions only. See the [desktop integrity record](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.1/release-integrity.json) for the exact archive and test scope.
 
 **Historical 1.5.3:** Version **1.5.3** is [publicly released](https://github.com/Hobartoakes/dsh-model-shelf/releases/tag/v1.5.3) as the normal GitHub Latest release. Admission is pinned to DSH **0.2.1-rc.2, 0.2.1-rc.4, 0.2.1-rc.5, 0.2.2-alpha.2, 0.2.2-rc.1 and 0.2.2-rc.3**. The exact final archive passed the official Windows rc.3 install/disable/reenable/uninstall/native-fallback lifecycle; release verification included 167 unit/contract tests and 45 offline browser checks with no uncaught page errors. Older-host results remain historical, not new-archive recertification. No daily upgrade, restart or manual daily-GUI acceptance was performed. Published tag and archive bytes stay immutable; the source documentation records post-release status.
 

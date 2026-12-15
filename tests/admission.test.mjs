@@ -10,7 +10,8 @@ const examples = [
   [false, '0.0.1-rc.1', '0.0.1-rc.2', '0.0.1-rc.4'],
   [true, '0.0.1-rc.5', '0.0.1', '0.1.2-alpha.2', '0.2.1-rc.2', '0.2.2-rc.5', '0.2.3-alpha.2'],
   [true, '0.2.4-rc.1', '0.2.99'], // hypothetical; no recertification implied
-  [false, '0.3.0-0', '0.3.0-alpha.1', '0.3.0', '1.0.0-rc.1', '1.0.0'],
+  [true, '0.3.0-rc.2'],
+  [false, '0.3.0-0', '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0-rc.3', '0.3.0', '1.0.0-rc.1', '1.0.0'],
 ];
 for (const [eligible, ...versions] of examples) {
   for (const version of versions) test('manifest ' + (eligible ? 'admits ' : 'rejects ') + version, () => {

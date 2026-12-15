@@ -29,8 +29,8 @@ const CANDIDATE = historical ? {
   version: '1.6.0', runtime: '0.2.2-rc.5', range: '>=0.0.1-rc.5 <0.3.0-0',
   client: '2194c0c72775533d1f109ca2e53455fb48d10f39b4001d8d53d39d7922304f00',
 } : {
-  version: '1.7.0', runtime: '0.2.2-rc.5', range: '>=0.0.1-rc.5 <0.3.0-0',
-  client: '8171dcb86fd60d47c04eb69a8da900478fd7533f80a9efab4a20a3dab96c78f4',
+  version: '1.7.1', runtime: '0.2.2-rc.5', range: '>=0.0.1-rc.5 <0.3.0-0 || =0.3.0-rc.2',
+  client: 'c5de67cb225a13a0f156ded6396ec0a9c8aac4ca69b1498466bdc04bb60423ee',
 };
 const PILOT = {
   runtime: '0.2.2-rc.5',
@@ -54,7 +54,7 @@ if (pkg.version !== CANDIDATE.version) issues.push('版本已变；请为新版�
 if (pkg.engines?.dsh !== CANDIDATE.range) issues.push('engines.dsh 的准入应为 ' + CANDIDATE.range + '（不等于逐版实测）。');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 try {
-  if (sha256(await readFile(new URL('lib/client.js', root))) !== CANDIDATE.client) issues.push(historical ? '生产客户端字节与旧宿主修复后复验的候选不符；须重新取得相应证据。' : '生产客户端字节与 1.7.0 独立验收的候选不符。');
+  if (sha256(await readFile(new URL('lib/client.js', root))) !== CANDIDATE.client) issues.push(historical ? '生产客户端字节与旧宿主修复后复验的候选不符；须重新取得相应证据。' : '生产客户端字节与 1.7.1 独立验收的候选不符。');
 } catch { issues.push('无法核对本候选生产客户端字节。'); }
 
 const docs = ['README.md', 'CHANGELOG.md', 'docs/VALIDATION.md', 'docs/RELEASE-CHECKLIST.md', 'docs/HOST-COMPATIBILITY.md'];
@@ -125,7 +125,7 @@ function checkDesktop(r, digest) {
   const fail = reason => issues.push('桌面记录：' + reason);
   if (r.archiveSHA256 !== digest) fail('归档 SHA-256 与实际字节不符。');
   const previousStable = '81508429bf4fe15db5c1402b86cf8943145deb0cf048e915b093ec8e08487b73';
-  if ((!historical && digest === previousStable) || [LOCAL_FINAL, PILOT.archive, HISTORY.archive, HISTORY.previousArchive].includes(digest)) fail('试验、本地或历史归档不能冒作最终包。');
+  if ((!historical && [previousStable, 'ece38d72321ecc2d7884217727503e9436b04ac28ac5a4228a4d6c394172afe9'].includes(digest)) || [LOCAL_FINAL, PILOT.archive, HISTORY.archive, HISTORY.previousArchive].includes(digest)) fail('试验、本地或历史归档不能冒作最终包。');
   if (r.clientSHA256 === PILOT.client) fail('修复前 pilot 客户端不能作为修复后客户端的桌面记录。');
   if (r.packageVersion !== pkg.version || r.installedVersion !== pkg.version || r.clientSHA256 !== CANDIDATE.client ||
       r.carrier !== 'Windows Desktop' || r.runtime?.actual !== CANDIDATE.runtime || r.success !== true) fail('包、客户端、官方 Windows 载体、实际宿主版本或成功状态不匹配。');

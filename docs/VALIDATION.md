@@ -1,5 +1,24 @@
 # 验证报告
 
+## 1.7.1 发布与验证
+
+安装准入 `>=0.0.1-rc.5 <0.3.0-0 || =0.3.0-rc.2`。只新增 0.3.0-rc.2，不需要版本豁免。
+
+| 验证对象 | 结果 | 证据边界 |
+| --- | --- | --- |
+| 官方包契约 | 逐版另查 | 0.0.1-rc.5、0.2.2-rc.5 的目录契约；0.3.0-rc.2 的加载检查与 Web 组件交互，非整机验收。 |
+| 离线 UI | 50/50 | 合成目录，未捕获页面错误 0；不调用在线模型。 |
+| Windows 0.2.2-rc.5 | 查同包记录 | [隔离桌面验证](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.1/release-integrity.json)只对应相同归档。 |
+| 其他桌面宿主 | 未测 | 未在完整 0.3.0-rc.2 桌面或真实账号上验收。 |
+| 最终归档 | 包外验收 | 用[校验和](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.1/SHA256SUMS.txt)与包外记录核对。 |
+
+0.3.0-rc.2 使用已发布的加载检查、Web 加载器与原生模型目录，配合合成会话、目录、存储和 RPC。覆盖 1.7.0 被拒、空配置、主会话、可续接子会话冷启动与重入、一次性子会话、权限和锁定、无连接器时的选择与 /model、收藏跨页增删及 Codex 先后加载。子会话点击只产生一次子会话选模请求；没有父会话选模或共享偏好读写。
+
+## 范围与结果
+
+- 包：**dsh-model-shelf 1.7.1**。rc.2 组件场景用 Codex 3.3.1 合成偏好；旧宿主离线闭环用 3.2.28，验证 12 次保存与重开、31 次本地序列化，不验证线上模型或计费。书架不升级连接器。
+- 仅以同一归档的[脱敏桌面回执](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.1/release-integrity.json)确认 Windows 生命周期。
+
 ## 1.7.0 发布与验证
 
 安装准入 `>=0.0.1-rc.5 <0.3.0-0`；范围不等于逐版实测。
@@ -12,7 +31,7 @@
 | 其他桌面宿主 | 未测 | 不能把包契约或旧归档当成本包的桌面实测。 |
 | 最终归档 | 包外验收 | [校验和](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.0/SHA256SUMS.txt)与包外记录一起核对。 |
 
-## 范围与结果
+## 1.7.0 验证范围
 
 - 包：**dsh-model-shelf 1.7.0**。固定 Codex 订阅连接器验证保存、重开与下一次本地请求；不验证真实账号权益、计费或线上模型。
 - 正式归档的 [脱敏桌面回执](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.0/release-integrity.json)单独绑定本版；不沿用 1.6.0 的安装结果。

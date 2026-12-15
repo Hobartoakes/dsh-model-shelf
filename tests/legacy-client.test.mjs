@@ -14,20 +14,20 @@ const ready = current => ({ current, status: 'ready', error: null, routable: tru
 
 // Inject through the shipped entry. The directory is a controllable boundary,
 // not source-string matching; even the negative cases count every wire action.
-function selectionFixture({ before = ready(initial), after, reply, thrown, child }) {
-  let state = before, entry;
+function selectionFixture({ before = ready(initial), after, reply, thrown, child, resolver = Object }) {
+  let state = before, entry, seat;
   const requests = [], resets = [];
   const directory = { store: { subscribe() {}, getSnapshot: () => state },
     load() { assert.fail('selection must not probe or reload the catalog'); },
     async select(selection) { requests.push(selection); if (after) state = after; if (thrown) throw thrown; return reply; },
     resetConnected() { resets.push(state.status); },
   };
-  const ctx = { inject(_keys, use) { use(this); }, effect(setup) { setup(); }, sessions: { subagentAddress: () => child },
-    modelDirectories: { directoryFor: () => directory },
-    slots: { spec: () => ({ kind: 'single', scope: 'session' }), inject(_seat, use) { use(); }, register(options) { entry = options; return () => {}; } } };
+  const ctx = { inject(_keys, use) { use(this); }, effect(setup) { setup(); }, sessions: { subagentAddress: typeof child === 'function' ? child : () => child },
+    modelDirectories: { constructor: resolver, directoryFor: () => directory },
+    slots: { spec: () => ({ kind: 'single', scope: 'session' }), inject(_seat, use) { use(); }, register(options, component) { entry = options; seat = component; return () => {}; } } };
   shelf.apply(ctx);
   assert.ok(entry, 'usable directory must register the shelf');
-  return { props: entry.inject('session'), requests, resets };
+  return { props: entry.inject('session'), seat, requests, resets };
 }
 
 for (const [label, request, config, success, resetEffort] of [
@@ -70,7 +70,59 @@ test('thrown refusal/transport error are not success, even with a matching route
   }
 });
 
-test('addressed subagent never calls directory load or select', async () => {
+test('only a continuable child with a child-aware host may use its directory', async () => {
+  const resolver = { inject: ['sessions', 'remote', 'remote.session', 'remote.models', 'remote.subagents'] };
+  for (const [mode, host, allowed] of [
+    ['continuable', resolver, true], ['one-shot', resolver, false], [undefined, resolver, false],
+    ['unknown', resolver, false], ['continuable', { inject: ['remote.session'] }, false],
+  ]) {
+    let address = { mode };
+    const f = selectionFixture({ child: () => address, resolver: host, reply: { ok: true } });
+    assert.equal(f.props.available, allowed, mode);
+    assert.equal(f.props.isPrimarySession(), false);
+    await f.props.select(pinned);
+    assert.deepEqual(f.requests, allowed ? [pinned] : []);
+    address = undefined;
+    assert.equal(await f.props.select(target), undefined, 'stale child cannot target the parent');
+    await f.props.load();
+    assert.equal(f.requests.length, Number(allowed));
+  }
+  let address;
+  const parent = selectionFixture({ child: () => address, resolver });
+  address = { mode: 'continuable' };
+  await parent.props.load();
+  await parent.props.select(pinned);
+  assert.deepEqual(parent.requests, [], 'stale parent cannot target the child');
+});
+
+test('a cached seat follows live ownership, access and lock without refreshing injected props', () => {
+  let child;
+  const resolver = { inject: { 'remote.session': true, 'remote.subagents': true } };
+  const f = selectionFixture({ child: () => child, resolver });
+  function render(expectedAction, allowed = true, locked = false) {
+    const view = f.seat({ ...f.props, locked,
+      useSession: read => read({ subagent: child }),
+      useAccess(action) { assert.equal(action, expectedAction); return allowed; },
+    });
+    return view?.props;
+  }
+  const main = 'session/selectModel', sub = 'subagents/selectModelByUser';
+  assert.equal(render(main).isPrimarySession(), true);
+  assert.equal(render(main, false).locked, true);
+  child = { mode: 'continuable' };
+  assert.equal(render(sub).available, true);
+  assert.equal(render(sub).isPrimarySession(), false);
+  assert.equal(render(sub).locked, false);
+  assert.equal(render(sub, false).locked, true);
+  assert.equal(render(sub, true, true).locked, true);
+  child = { mode: 'one-shot' };
+  assert.equal(render(main).available, false);
+  child = undefined;
+  assert.equal(render(main).isPrimarySession(), true);
+  assert.deepEqual(f.requests, []);
+});
+
+test('legacy addressed subagent never calls directory load or select', async () => {
   const f = selectionFixture({ child: { name: 'child' }, after: ready(pinned) });
   assert.equal(f.props.available, false); await f.props.load();
   assert.equal(await f.props.select(pinned), undefined); assert.deepEqual(f.requests, []); assert.deepEqual(f.resets, []);

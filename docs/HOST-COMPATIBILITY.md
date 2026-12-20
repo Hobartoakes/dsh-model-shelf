@@ -1,5 +1,20 @@
 # 宿主兼容性核对
 
+## 1.7.2 发布与验证
+
+本机 0.3.0-rc.4 的 `dsh-client-ui-model-selection` 仍通过 `modelDirectories.directoryFor(sessionId)` 提供目录。主会话选模使用 `remote.session.selectModel`，可续接子会话使用 `remote.subagents.selectModelByUser`；一次性子会话不显示入口。无需增加按版本分支的客户端代码。
+
+安装准入 `>=0.0.1-rc.5 <0.3.0-0 || =0.3.0-rc.2 || =0.3.0-rc.4`。只新增 0.3.0-rc.4，不需要版本豁免。未列出的 0.3.x 预发布版与正式版不在范围内。
+
+| 验证对象 | 结果 | 证据边界 |
+| --- | --- | --- |
+| 官方包契约 | 逐版另查 | 组件测试与源码核对均不代表完整桌面通过。 |
+| 离线 UI | 50/50 | 合成目录，未捕获页面错误 0；不调用在线模型。 |
+| Windows 0.2.2-rc.5 | 查同包记录 | [隔离桌面验证](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.2/release-integrity.json)只对应相同归档。 |
+| Windows 0.3.0-rc.4 | 查同包记录 | [隔离桌面验证](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.2/release-integrity.json)只对应相同归档。 |
+| 其他桌面宿主 | 未测 | 未在完整 0.3.0-rc.2 桌面或真实账号上验收。 |
+| 最终归档 | 包外验收 | 用[校验和](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.7.2/SHA256SUMS.txt)与包外记录核对。 |
+
 ## 1.7.1 发布与验证
 
 在 DSH 0.3.0-rc.2 中，可续接子智能体可以从输入栏打开书架切换模型。选择只作用于该子会话，不改变父会话。一次性子智能体没有入口；锁定或无权切换时按钮不可用。

@@ -73,15 +73,15 @@ test('pre-pack check accepts the pinned stable package, not a claim of final acc
   assert.match(passes(run()), /打包前.*不代表.*桌面验收/);
 }));
 
-test('1.7.1 pre-pack binds the audited client and still refuses npm', async () => {
+test('1.7.2 pre-pack binds the audited client and still refuses npm', async () => {
   const pkg = JSON.parse(await readFile(join(repo, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.7.1');
+  assert.equal(pkg.version, '1.7.2');
   assert.equal(sha256(await readFile(join(repo, 'lib/client.js'))), 'c5de67cb225a13a0f156ded6396ec0a9c8aac4ca69b1498466bdc04bb60423ee');
   assert.match(passes(gate(repo)), /打包前.*不代表.*桌面验收/);
   refuses(gate(repo, '--publish'), /不发布到 npm/);
 });
 
-test('1.6.0 cannot claim the new client, and 1.7.1 refuses historical or changed evidence', async () => {
+test('1.6.0 cannot claim the new client, and 1.7.2 refuses historical or changed evidence', async () => {
   await fixture(async f => {
     await f.put('lib/client.js', await readFile(join(repo, 'lib/client.js')));
     refusesOnlyChangedClient(f.run());
@@ -91,6 +91,7 @@ test('1.6.0 cannot claim the new client, and 1.7.1 refuses historical or changed
     passes(await check(receipt));
     for (const change of [
       { packageVersion: version, installedVersion: version }, { clientSHA256: releasedClientSHA256 },
+      { packageVersion: '1.7.1', installedVersion: '1.7.1' },
       { packageVersion: '1.7.0', installedVersion: '1.7.0' },
       { clientSHA256: '8171dcb86fd60d47c04eb69a8da900478fd7533f80a9efab4a20a3dab96c78f4' },
     ])
@@ -179,12 +180,24 @@ async function desktopFixture(f) {
     nativeMenu: { trigger: 'Select ' + model, expanded: true, text: 'Model: ' + model } });
   const fingerprints = ['manifest', 'patch', 'lock', 'package', 'client'].map(sha256);
   const receipt = { checks: ['uninstall removes dependency and bundle without orphaned plugin patch rows'], archiveSHA256: sha256(await readFile(archive)), clientSHA256: sha256(await readFile(join(f.root, 'lib/client.js'))),
-    packageVersion: f.pkg.version, installedVersion: f.pkg.version, success: true, carrier: 'Windows Desktop', runtime: { actual: '0.2.2-rc.5' },
+    packageVersion: f.pkg.version, installedVersion: f.pkg.version, success: true, carrier: 'Windows Desktop', runtime: { actual: f.pkg.version === version ? '0.2.2-rc.5' : '0.3.0-rc.4' },
     phases: [shelf('installed', 'a', 'b'), native('disabled', 'b'), shelf('reenabled', 'b', 'a'), native('uninstalled', 'a')],
     protectedFiles: { unchanged: true, before: fingerprints, after: [...fingerprints] }, activeProcesses: 0, browserClosed: true, providerStats: { streams: 0 },
     realModelCalls: false, credentialCopies: false, installScripts: false };
-  return { archive, receipt, async check(r) { await writeFile(path, JSON.stringify(r)); return f.run('--final-desktop', archive, path); } };
+  return { archive, receipt, async check(r, flag = '--final-desktop') { await writeFile(path, JSON.stringify(r)); return f.run(flag, archive, path); } };
 }
+
+test('final desktop requires rc.4; old desktop evidence is separate', () => fixture(async f => {
+  const { receipt, check } = await desktopFixture(f);
+  const old = { ...receipt, runtime: { actual: '0.2.2-rc.5' } };
+  passes(await check(receipt));
+  refuses(await check(old), /桌面记录/);
+  refuses(await check(receipt, '--legacy-desktop'), /桌面记录/);
+  passes(await check(old, '--legacy-desktop'));
+  for (const actual of ['0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.5']) {
+    refuses(await check({ ...receipt, runtime: { actual } }), /桌面记录/);
+  }
+}, true));
 
 test('one changed client byte invalidates an otherwise accepted archive and receipt', () => fixture(async f => {
   const { receipt, check } = await desktopFixture(f);

@@ -1,5 +1,12 @@
 # 发布检查清单
 
+## 1.7.2 发布与验证
+
+1. 构建后执行 `npm run check:release`、全量 Node、离线 UI、七组提供商契约、Codex 离线闭环和旧宿主契约，核对 rc.2 与 rc.4 模型目录。
+2. 冻结 `dsh-model-shelf-1.7.2.tgz`，核对文件成员和指纹。后续测试、安装、发布均使用同一归档，不重打包。
+3. 用隔离 profile 在 Windows Desktop 执行 `DSH_TEST_EXPECTED_VERSION=0.3.0-rc.4 node tests/clean-profile.mjs <final.tgz>`，核对安装、切换、刷新、禁用、重新启用、卸载和原生回退。运行 `node scripts/check-release.mjs --final-desktop <final.tgz> <result.json>`；旧版 0.2.2-rc.5 回执另用 `--legacy-desktop`，不能代替 rc.4。
+4. 独立验收后由获授权者按正式流程安装、核对配置与顺序，不自动重启。在 GitHub 发布 v1.7.2 归档、校验和、脱敏记录，匿名下载核对；不发布 npm。
+
 ## 1.7.1 发布与验证
 
 1. 构建并核对客户端，运行 `npm run check:release`、全量 Node、离线 UI、七组提供商契约、Codex 离线闭环及两个旧宿主契约。另核对 0.3.0-rc.2 的加载和子会话路由。

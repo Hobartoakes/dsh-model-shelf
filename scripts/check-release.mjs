@@ -29,7 +29,7 @@ const CANDIDATE = historical ? {
   version: '1.6.0', runtime: '0.2.2-rc.5', range: '>=0.0.1-rc.5 <0.3.0-0',
   client: '2194c0c72775533d1f109ca2e53455fb48d10f39b4001d8d53d39d7922304f00',
 } : {
-  version: '1.7.1', runtime: '0.2.2-rc.5', range: '>=0.0.1-rc.5 <0.3.0-0 || =0.3.0-rc.2',
+  version: '1.7.2', runtime: '0.3.0-rc.4', range: '>=0.0.1-rc.5 <0.3.0-0 || =0.3.0-rc.2 || =0.3.0-rc.4',
   client: 'c5de67cb225a13a0f156ded6396ec0a9c8aac4ca69b1498466bdc04bb60423ee',
 };
 const PILOT = {
@@ -47,19 +47,21 @@ const HISTORY = {
   runtimes: ['0.2.1-rc.2', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.2-alpha.2', '0.2.2-rc.1', '0.2.2-rc.3'],
 };
 const args = process.argv.slice(2);
-const finalDesktop = args.length === 3 && args[0] === '--final-desktop';
-if (args.length && !finalDesktop && !(args.length === 1 && publishing)) issues.push('用法：check-release.mjs [--final-desktop <final.tgz> <result.json> | --publish]');
+const legacyDesktop = !historical && args[0] === '--legacy-desktop';
+const expectedRuntime = legacyDesktop ? '0.2.2-rc.5' : CANDIDATE.runtime;
+const finalDesktop = args.length === 3 && (args[0] === '--final-desktop' || legacyDesktop);
+if (args.length && !finalDesktop && !(args.length === 1 && publishing)) issues.push('用法：check-release.mjs [--final-desktop <final.tgz> <result.json> | --legacy-desktop <final.tgz> <result.json> | --publish]');
 const LOCAL_FINAL = '2e20f89bb7569ed0da2fdf02bba3f3875ecc3d81a78e64d9b94be67f1d60b300';
 if (pkg.version !== CANDIDATE.version) issues.push('版本已变；请为新版本绑定自己的证据。');
 if (pkg.engines?.dsh !== CANDIDATE.range) issues.push('engines.dsh 的准入应为 ' + CANDIDATE.range + '（不等于逐版实测）。');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 try {
-  if (sha256(await readFile(new URL('lib/client.js', root))) !== CANDIDATE.client) issues.push(historical ? '生产客户端字节与旧宿主修复后复验的候选不符；须重新取得相应证据。' : '生产客户端字节与 1.7.1 独立验收的候选不符。');
+  if (sha256(await readFile(new URL('lib/client.js', root))) !== CANDIDATE.client) issues.push(historical ? '生产客户端字节与旧宿主修复后复验的候选不符；须重新取得相应证据。' : '生产客户端字节与 1.7.1 已核验基线不符。');
 } catch { issues.push('无法核对本候选生产客户端字节。'); }
 
 const docs = ['README.md', 'CHANGELOG.md', 'docs/VALIDATION.md', 'docs/RELEASE-CHECKLIST.md', 'docs/HOST-COMPATIBILITY.md'];
 const matrixDocs = ['README.md', 'docs/VALIDATION.md', 'docs/HOST-COMPATIBILITY.md'];
-const currentTiers = [['官方包契约', '逐版另查'], ['离线 UI', historical ? '45/45' : '50/50'], ['Windows ' + CANDIDATE.runtime, '查同包记录'], ['其他桌面宿主', '未测'], ['最终归档', '包外验收']];
+const currentTiers = [['官方包契约', '逐版另查'], ['离线 UI', historical ? '45/45' : '50/50'], ...(historical ? [] : [['Windows 0.2.2-rc.5', '查同包记录']]), ['Windows ' + CANDIDATE.runtime, '查同包记录'], ['其他桌面宿主', '未测'], ['最终归档', '包外验收']];
 const sectionsOf = text => text.replace(/\r\n/g, '\n').split(/^## /m).slice(1).map(block => {
   const [title, ...lines] = block.split('\n'); return { title, body: lines.join('\n') };
 });
@@ -128,7 +130,7 @@ function checkDesktop(r, digest) {
   if ((!historical && [previousStable, 'ece38d72321ecc2d7884217727503e9436b04ac28ac5a4228a4d6c394172afe9'].includes(digest)) || [LOCAL_FINAL, PILOT.archive, HISTORY.archive, HISTORY.previousArchive].includes(digest)) fail('试验、本地或历史归档不能冒作最终包。');
   if (r.clientSHA256 === PILOT.client) fail('修复前 pilot 客户端不能作为修复后客户端的桌面记录。');
   if (r.packageVersion !== pkg.version || r.installedVersion !== pkg.version || r.clientSHA256 !== CANDIDATE.client ||
-      r.carrier !== 'Windows Desktop' || r.runtime?.actual !== CANDIDATE.runtime || r.success !== true) fail('包、客户端、官方 Windows 载体、实际宿主版本或成功状态不匹配。');
+      r.carrier !== 'Windows Desktop' || r.runtime?.actual !== expectedRuntime || r.success !== true) fail('包、客户端、官方 Windows 载体、实际宿主版本或成功状态不匹配。');
   const phases = Array.isArray(r.phases) ? r.phases : [];
   if (!isDeepStrictEqual(phases.map(p => p.label), ['installed', 'disabled', 'reenabled', 'uninstalled'])) fail('缺少有序的安装、禁用、重新启用、卸载四阶段。');
   let selected;
@@ -161,7 +163,7 @@ if (issues.length) {
   issues.forEach(issue => console.log('- ' + issue));
   process.exitCode = 1;
 } else if (finalDesktop) {
-  console.log('已核对官方 Windows ' + CANDIDATE.runtime + ' 桌面记录及同一归档 SHA-256：' + digest + '；不代表发布或其他宿主通过。');
+  console.log('已核对官方 Windows ' + expectedRuntime + ' 桌面记录及同一归档 SHA-256：' + digest + '；不代表发布或其他宿主通过。');
 } else {
   console.log('打包前文件检查通过；不代表最终归档通过桌面验收或已经发布。');
 }

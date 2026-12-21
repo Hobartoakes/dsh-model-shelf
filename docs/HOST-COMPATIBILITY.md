@@ -1,5 +1,26 @@
 # 宿主兼容性核对
 
+## 1.8.0 发布与验证
+
+[下载 1.8.0 安装包](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.8.0/dsh-model-shelf-1.8.0.tgz) · [发行说明与校验文件](https://github.com/Hobartoakes/dsh-model-shelf/releases/tag/v1.8.0)
+
+[SHA-256 校验和](https://github.com/Hobartoakes/dsh-model-shelf/releases/download/v1.8.0/SHA256SUMS.txt)。此包已通过 Windows DSH 0.3.0-rc.4 隔离桌面验证和本地用户验收。包内文档保留打包时的候选标记。仅通过 GitHub Releases 发行。
+
+收藏页采用紧凑布局，显示来源与账号备注，展开「详情」可复制完整服务商和模型 ID。输入栏默认打开书架。展开分组保留模型名与 ID，账号备注在组头；收藏保留来源。服务商选项默认收起，收起不提交。
+在支持的主会话中，展开「书架设置」选择「使用原生菜单」，再点击输入栏原生按钮；点击右上角「恢复模型书架」或刷新返回。仅切换本窗口，关闭书架会丢弃未保存的草稿。原生扩展在原生菜单中使用，不是内嵌；/model 不变。
+增加描述与有序模糊检索，空搜索回车不误切首项。同模型点击不重新提交；保留显式档位修改。DeepSeek 官方和账户线路隐藏非默认 off，保留已有值。
+
+安装准入 `>=0.0.1-rc.5 <0.3.0-0 || =0.3.0-rc.2 || =0.3.0-rc.4`，不代表全部实测。
+
+| 验证对象 | 结果 | 证据边界 |
+| --- | --- | --- |
+| 官方包契约 | 逐版另查 | 原生子槽归属与恢复，非真机全覆盖。 |
+| 离线 UI | 51/51 | 合成目录；同组六款短名模型由 2 行提高到 6 行。 |
+| Windows 0.2.2-rc.5 | 查同包记录 | 未验证不得视为通过。 |
+| Windows 0.3.0-rc.4 | 查同包记录 | 隔离桌面，不等同日常启用。 |
+| 其他桌面宿主 | 未测 | 不推断正式版兼容。 |
+| 最终归档 | 包外验收 | 只认可与候选一致的归档。 |
+
 ## 1.7.2 发布与验证
 
 本机 0.3.0-rc.4 的 `dsh-client-ui-model-selection` 仍通过 `modelDirectories.directoryFor(sessionId)` 提供目录。主会话选模使用 `remote.session.selectModel`，可续接子会话使用 `remote.subagents.selectModelByUser`；一次性子会话不显示入口。无需增加按版本分支的客户端代码。

@@ -29,8 +29,8 @@ const CANDIDATE = historical ? {
   version: '1.6.0', runtime: '0.2.2-rc.5', range: '>=0.0.1-rc.5 <0.3.0-0',
   client: '2194c0c72775533d1f109ca2e53455fb48d10f39b4001d8d53d39d7922304f00',
 } : {
-  version: '1.7.2', runtime: '0.3.0-rc.4', range: '>=0.0.1-rc.5 <0.3.0-0 || =0.3.0-rc.2 || =0.3.0-rc.4',
-  client: 'c5de67cb225a13a0f156ded6396ec0a9c8aac4ca69b1498466bdc04bb60423ee',
+  version: '1.8.0', runtime: '0.3.0-rc.4', range: '>=0.0.1-rc.5 <0.3.0-0 || =0.3.0-rc.2 || =0.3.0-rc.4',
+  client: 'af1021c6557ec127c0251c7c1291541c0b742dd635b12082de66620f14bcd22a',
 };
 const PILOT = {
   runtime: '0.2.2-rc.5',
@@ -56,12 +56,12 @@ if (pkg.version !== CANDIDATE.version) issues.push('版本已变；请为新版�
 if (pkg.engines?.dsh !== CANDIDATE.range) issues.push('engines.dsh 的准入应为 ' + CANDIDATE.range + '（不等于逐版实测）。');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 try {
-  if (sha256(await readFile(new URL('lib/client.js', root))) !== CANDIDATE.client) issues.push(historical ? '生产客户端字节与旧宿主修复后复验的候选不符；须重新取得相应证据。' : '生产客户端字节与 1.7.1 已核验基线不符。');
+  if (sha256(await readFile(new URL('lib/client.js', root))) !== CANDIDATE.client) issues.push(historical ? '生产客户端字节与旧宿主修复后复验的候选不符；须重新取得相应证据。' : '生产客户端字节与 1.8.0 候选不符。');
 } catch { issues.push('无法核对本候选生产客户端字节。'); }
 
 const docs = ['README.md', 'CHANGELOG.md', 'docs/VALIDATION.md', 'docs/RELEASE-CHECKLIST.md', 'docs/HOST-COMPATIBILITY.md'];
 const matrixDocs = ['README.md', 'docs/VALIDATION.md', 'docs/HOST-COMPATIBILITY.md'];
-const currentTiers = [['官方包契约', '逐版另查'], ['离线 UI', historical ? '45/45' : '50/50'], ...(historical ? [] : [['Windows 0.2.2-rc.5', '查同包记录']]), ['Windows ' + CANDIDATE.runtime, '查同包记录'], ['其他桌面宿主', '未测'], ['最终归档', '包外验收']];
+const currentTiers = [['官方包契约', '逐版另查'], ['离线 UI', historical ? '45/45' : '51/51'], ...(historical ? [] : [['Windows 0.2.2-rc.5', '查同包记录']]), ['Windows ' + CANDIDATE.runtime, '查同包记录'], ['其他桌面宿主', '未测'], ['最终归档', '包外验收']];
 const sectionsOf = text => text.replace(/\r\n/g, '\n').split(/^## /m).slice(1).map(block => {
   const [title, ...lines] = block.split('\n'); return { title, body: lines.join('\n') };
 });

@@ -42,7 +42,7 @@ function CurrentProviderOptions({ directory, connection, sessionId, editable }) 
 }
 
 export function makeModelPicker(preferences, iconStore, providerConnection) {
-  return function ModelPicker({ locked, available, directory, load, select, sessionId, isPrimarySession }) {
+  return function ModelPicker({ locked, available, directory, load, select, sessionId, isPrimarySession, nativeMode, resolveBadge }) {
     const state = useSyncExternalStore(directory.subscribe.bind(directory), directory.getSnapshot.bind(directory));
     const prefs = useSyncExternalStore(preferences.subscribe, preferences.getSnapshot);
     useSyncExternalStore(iconStore.subscribe, iconStore.getSnapshot);
@@ -73,7 +73,11 @@ export function makeModelPicker(preferences, iconStore, providerConnection) {
     const trigger = useRef(null);
     const panel = useRef(null);
     const search = useRef(null);
+    const [submitting, setSubmitting] = useState(false);
     const inFlight = useRef(false);
+    useLayoutEffect(() => {
+      inFlight.current = false; setSubmitting(false); setLocalError(null);
+    }, [sessionId, available, locked]);
     const popupEpoch = useRef(0);
     const mounted = useRef(true);
     const popupId = useId();
@@ -157,8 +161,23 @@ export function makeModelPicker(preferences, iconStore, providerConnection) {
     const currentModel = currentGroup?.models.find((m) => m.id === state.current?.model);
     const reasoning = currentModel?.reasoning;
     const effort = state.current?.reasoningEffort ?? reasoning?.defaultEffort;
-    const busy = locked || state.status === 'selecting';
-    const activeRow = visible.find((item) => item.key === active) ?? visible[0];
+    const busy = locked || submitting || state.status === 'selecting' || state.pending != null;
+    const hideOff = ['deepseek-account','deepseek-official'].includes(state.current?.provider) && reasoning?.defaultEffort !== 'off';
+    const levels = reasoning?.efforts?.filter(x => !hideOff || x.id !== 'off') ?? [];
+    const activeRow = visible.find(item => item.key === active) ?? (searching ? visible[0] :
+      visible.find(item => item.group.id === state.current?.provider && item.model.id === state.current?.model));
+    const reveal = useRef(null);
+    useLayoutEffect(() => {
+      const group = reveal.current; reveal.current = null;
+      if (!group?.isConnected) return;
+      const box = group.parentElement, bounds = box.getBoundingClientRect(), rect = group.getBoundingClientRect();
+      if (rect.top < bounds.top || rect.bottom > bounds.bottom) box.scrollTop += rect.top - bounds.top - 4;
+    }, [prefs]);
+    const toggleGroup = (event, id) => {
+      if (searching) return;
+      if (!expanded(id)) reveal.current = event.currentTarget.closest('.dmo-group');
+      preferences.update(p => ({ ...p, collapsed: toggleKey(p.collapsed, groupKey(list, id)) }));
+    };
     const error = localError ?? state.error ?? preferences.getError();
     // WorkBuddy detection state for the *current* model. The picker only ever
     // changes that model's reasoning effort, so it is the only model whose
@@ -243,7 +262,7 @@ export function makeModelPicker(preferences, iconStore, providerConnection) {
         const x0 = vv?.offsetLeft ?? 0, y0 = vv?.offsetTop ?? 0;
         const vw = vv?.width ?? window.innerWidth, vh = vv?.height ?? window.innerHeight;
         // A tall picker may extend beyond the trigger; clamp it to the viewport.
-        const width = Math.min(640, vw - 24), maxHeight = Math.min(720, vh - 32);
+        const width = Math.min(640, vw - 24), maxHeight = Math.min(920, vh - 32);
         card.style.width = `${width}px`;
         card.style.maxHeight = `${maxHeight}px`;
         const height = card.offsetHeight;
@@ -272,44 +291,36 @@ export function makeModelPicker(preferences, iconStore, providerConnection) {
 
     const positioned = position !== null;
     useEffect(() => {
-      if (open && positioned) search.current?.focus();
+      if (open && positioned && !window.matchMedia?.('(pointer: coarse)').matches) search.current?.focus();
     }, [open, positioned]);
 
     useEffect(() => {
-      if (!open || !activeRow) return;
+      if (!open || !activeRow || (!active && !searching)) return;
       const row = [...(panel.current?.querySelectorAll('[data-model-key]') ?? [])].find((node) => node.dataset.modelKey === activeRow.key);
       row?.scrollIntoView({ block: 'nearest' });
     }, [active, query, list]);
 
     const choose = async (selection, keepOpen = false) => {
       if (busy || inFlight.current || !available) return;
-      inFlight.current = true;
+      const flight = {}; inFlight.current = flight; setSubmitting(true);
       const epoch = popupEpoch.current;
       setLocalError(null);
       try {
-        // `resetEffort` is this plugin's own flag, never a value the directory
-        // accepts: it selects the same model with no `reasoningEffort` at all,
-        // which is exactly how the shared directory's own "Default" entry clears
-        // a customised level. It must therefore bypass the retention below.
         const { resetEffort, ...pick } = selection;
-        // Reselecting the current model must not reset a customized reasoning effort —
-        // but only while the exact target model still publishes that effort. A route
-        // that declares no effort levels must fall back to its own default instead of
-        // inheriting a level its upstream rejects.
         const sameModel = state.current?.provider === pick.provider && state.current?.model === pick.model;
-        const targetEfforts = (state.groups ?? []).find((g) => g.id === pick.provider)?.models.find((m) => m.id === pick.model)?.reasoning?.efforts ?? [];
-        const retainedEffort = state.current?.reasoningEffort;
-        const keepEffort = resetEffort !== true && sameModel && pick.reasoningEffort === undefined && retainedEffort !== undefined
-          && targetEfforts.some((x) => x.id === retainedEffort);
-        const request = keepEffort ? { ...pick, reasoningEffort: retainedEffort } : pick;
-        const result = await select(request, resetEffort === true);
-        if (!mounted.current || popupEpoch.current !== epoch) return;
+        if (sameModel && resetEffort !== true && pick.reasoningEffort === undefined && state.routable !== false) {
+          close(); return;
+        }
+        const result = await select(pick, resetEffort === true);
+        if (!mounted.current || popupEpoch.current !== epoch || inFlight.current !== flight) return;
         if (result?.ok !== true) {
           setLocalError(result?.error?.code === 'session/writer-held' ? '该会话正在其他窗口使用，请稍后重试。' : result?.error?.message ?? '模型切换未成功，请重试。');
         } else if (!keepOpen) close();
       } catch (e) {
-        if (mounted.current && popupEpoch.current === epoch) setLocalError(e instanceof Error ? e.message : String(e));
-      } finally { inFlight.current = false; }
+        if (mounted.current && popupEpoch.current === epoch && inFlight.current === flight) setLocalError(e instanceof Error ? e.message : String(e));
+      } finally {
+        if (inFlight.current === flight) { inFlight.current = false; if (mounted.current) setSubmitting(false); }
+      }
     };
 
     const changeList = (next) => {
@@ -348,7 +359,7 @@ export function makeModelPicker(preferences, iconStore, providerConnection) {
         event.preventDefault(); event.stopPropagation(); setEditingNote(null); search.current?.focus(); return;
       }
       if (event.key === 'Tab') {
-        const nodes = [...panel.current.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled)')].filter((n) => n.getClientRects().length);
+        const nodes = [...panel.current.querySelectorAll('summary,[tabindex="0"],button:not(:disabled),input:not(:disabled),select:not(:disabled)')].filter((n) => n.getClientRects().length);
         const first = nodes[0], last = nodes.at(-1);
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
@@ -367,11 +378,12 @@ export function makeModelPicker(preferences, iconStore, providerConnection) {
     };
     if (!available) return null;
 
-    const identity = (g, m) => [
-      providerNote(prefs, g.id) && h('span', { className: 'dmo-account', key: 'note' }, `账号备注：${providerNote(prefs, g.id)}`),
-      h('span', { className: 'dmo-identity', key: 'provider' }, `服务商：${g.name || g.id}（${g.id}）`),
-      h('span', { className: 'dmo-identity dmo-id', key: 'model' }, `模型 ID：${m.id}`)
-    ];
+    const modelId = m =>
+      h('span', { className: 'dmo-identity dmo-id', key: 'model' }, `模型 ID：${m.id}`);
+    const badgeFor = model => {
+      const badge = resolveBadge?.(model?.badge?.text);
+      return badge && badge !== model.name ? h('span', { className:'dmo-badge' }, badge) : null;
+    };
     const title = currentModel?.name ?? state.current?.model ?? '选择模型';
     const currentText = state.current ? `${currentNote ? currentNote + ' · ' : ''}${currentGroup?.name || state.current.provider}（${state.current.provider}） / ${state.current.model}` : '尚未选择模型';
     const labelEffort = reasoning?.efforts?.find((x) => x.id === effort)?.name ?? state.retainedEffort ?? effort ?? '';
@@ -498,14 +510,22 @@ export function makeModelPicker(preferences, iconStore, providerConnection) {
       const accountSuffix = providerNote(prefs, g.id) ? `，账号备注 ${providerNote(prefs, g.id)}，服务商 ID ${g.id}` : '';
       return h('div', { className: 'dmo-row', key, 'data-model-key': key, 'data-provider-id': g.id, 'data-highlighted': activeRow?.key === key, ...(list === 'favorites' ? dropProps(key) : {}) },
         list === 'favorites' && orderControls(key, `${g.id} / ${m.id}`),
-        h('div', { role: 'button', tabIndex: 0, className: 'dmo-select', 'aria-disabled': busy, 'aria-label': `选择 ${g.name || g.id} 的 ${m.name || m.id}，模型 ID ${m.id}${providerNote(prefs, g.id) ? '，账号备注 ' + providerNote(prefs, g.id) : ''}`, 'aria-pressed': selected, onClick: () => { if (!busy) choose({ provider: g.id, model: m.id }); }, onKeyDown: (e) => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!busy) choose({ provider: g.id, model: m.id }); } } },
+        h('div', { role: 'button', tabIndex: 0, className: 'dmo-select', id: `${popupId}-${encodeURIComponent(key)}`, 'aria-disabled': busy, 'aria-label': `选择 ${g.name || g.id} 的 ${m.name || m.id}，模型 ID ${m.id}${providerNote(prefs, g.id) ? '，账号备注 ' + providerNote(prefs, g.id) : ''}`, 'aria-pressed': selected, onClick: () => { if (!busy) choose({ provider: g.id, model: m.id }); }, onKeyDown: (e) => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!busy) choose({ provider: g.id, model: m.id }); } } },
           h('span', { className: 'dmo-icon-wrap' }, icon('model', modelIcon(m.id, g.id)), selected && h('span', { className: 'dmo-icon-selected', 'aria-hidden': true }, '✓')),
-          h('span', { className: 'dmo-copy' }, h('span', { className: 'dmo-name' }, m.name || m.id), ...identity(g, m))),
+          h('span', { className: 'dmo-copy' }, h('span', { className: 'dmo-name' }, m.name || m.id,
+            badgeFor(m)),
+            list === 'favorites'
+              ? h('span', { className: 'dmo-identity' }, g.name || g.id,
+                  providerNote(prefs, g.id) && h('span', { className: 'dmo-account' }, ` · 账号备注：${providerNote(prefs, g.id)}`))
+              : modelId(m))),
         h('div', { className: 'dmo-row-actions' },
           h('button', { type: 'button', className: 'dmo-favorite', 'aria-pressed': prefs.favorites.includes(key), 'aria-label': `${prefs.favorites.includes(key) ? '取消收藏' : '收藏'}：${g.name || g.id} / ${m.id}${accountSuffix}`, onClick: () => toggleFavorite(g.id, m.id) }, prefs.favorites.includes(key) ? '★ 已收藏' : '☆ 收藏'),
           h('button', { type: 'button', className: 'dmo-move', disabled: archived, title: archived ? '先恢复服务商，再调整单模型分类' : undefined, 'aria-label': `${archived ? '先恢复服务商' : prefs.uncommon.includes(key) ? '移回主列表' : '移至不常用'}：${g.name || g.id} / ${m.id}${accountSuffix}`, onClick: () => toggleUncommon(key) }, archived ? '先恢复服务商' : prefs.uncommon.includes(key) ? '移回主列表' : '移至不常用'),
           list === 'favorites' && noteAction(g),
-          list === 'favorites' && archived && providerAction(g)));
+          list === 'favorites' && archived && providerAction(g)),
+        list === 'favorites' && h('details', { className: 'dmo-fav-details' },
+          h('summary', { 'aria-label': `详情：${g.name || g.id} / ${m.id}` }, '详情'),
+          h('span', { className: 'dmo-identity' }, `服务商 ID：${g.id}`), modelId(m)));
     };
 
     const popup = open && h('div', {
@@ -515,8 +535,9 @@ export function makeModelPicker(preferences, iconStore, providerConnection) {
       onClickCapture: e => { if (suppressClick.current && e.target.closest('.dmo-select, .dmo-group-heading')) { e.preventDefault(); e.stopPropagation(); } }
     },
       h('div', { className: 'dmo-head' }, h('span', { className: 'dmo-title' }, '模型书架 · Model Shelf'), h('button', { type: 'button', className: 'dmo-close', 'aria-label': '关闭模型选择器', onClick: () => close() }, '×')),
-      h('p', { className: 'dmo-hint' }, '由你手动整理：移至“不常用”不会删除模型或 API 配置，可随时移回。'),
-      h('input', { ref: search, type: 'search', className: 'dmo-search', placeholder: '搜索模型、ID、服务商或账号备注…', 'aria-label': '搜索模型、ID、服务商或账号备注', value: query, onChange: (e) => { cancelDrag(); setQuery(e.target.value); setActive(null); } }),
+
+      h('input', { ref: search, type: 'search', 'aria-controls': `${popupId}-list`, 'aria-activedescendant': activeRow ? `${popupId}-${encodeURIComponent(activeRow.key)}` : undefined, className: 'dmo-search', placeholder: '搜索模型、描述、ID、服务商或账号备注…', 'aria-label': '搜索模型、ID、服务商或账号备注', value: query, onChange: (e) => { cancelDrag(); setQuery(e.target.value); setActive(null); } }),
+      h('div', { className: 'dmo-toolbar' },
       h('div', { className: 'dmo-tabs', role: 'tablist', 'aria-label': '模型列表分类' },
         h('button', { type: 'button', id: `${popupId}-main`, className: 'dmo-tab', role: 'tab', 'aria-selected': list === 'main', 'aria-controls': `${popupId}-list`, onClick: () => changeList('main') }, `主列表 (${allMain})`),
         h('button', { type: 'button', id: `${popupId}-uncommon`, className: 'dmo-tab', role: 'tab', 'aria-selected': list === 'uncommon', 'aria-controls': `${popupId}-list`, onClick: () => changeList('uncommon') }, `不常用 (${allUncommon})`),
@@ -524,17 +545,17 @@ export function makeModelPicker(preferences, iconStore, providerConnection) {
       list !== 'favorites' && h('div', { className: 'dmo-tools' },
         h('button', { type: 'button', disabled: searching || shown.length === 0, onClick: () => setAllCollapsed(false) }, '全部展开'),
         h('button', { type: 'button', disabled: searching || shown.length === 0, onClick: () => setAllCollapsed(true) }, '全部折叠'),
-        h('span', null, searching ? '搜索时自动展开匹配分组' : '按服务商分组')),
+        h('span', null, searching ? '搜索时自动展开匹配分组' : '按服务商分组'))),
       error && h('p', { className: 'dmo-error', role: 'alert' }, String(error)),
+      state.pending && h('div', { className:'dmo-hint', role:'status' }, `正在切换至 ${state.pending.model ?? '目标模型'}…`),
       (state.failures ?? []).map((failure) => h('p', { className: 'dmo-error', key: failure.id, role: 'status' }, `服务商 ${failure.name ?? failure.id} 加载失败：${failure.message ?? ''}`)),
       h('div', { className: 'dmo-order-status', role: 'status', 'aria-live': 'polite', 'aria-atomic': true }, orderStatus),
       noteEditor,
       h('div', { className: 'dmo-list', id: `${popupId}-list`, role: 'tabpanel', 'aria-labelledby': `${popupId}-${list}`, 'aria-busy': state.status === 'loading' || busy },
         state.status === 'loading' && h('p', { className: 'dmo-empty', role: 'status' }, '正在加载模型…'),
         list === 'favorites' ? flatFavorites.map(({ group, model }) => renderRow(group, model)) : shown.map((g) => h('section', { className: 'dmo-group', key: g.id, 'data-provider-id': g.id, ...dropProps(g.id) },
-          h('div', { className: 'dmo-group-top', 'data-collapsed': !expanded(g.id) }, orderControls(g.id, g.id), h('div', { role: 'button', tabIndex: 0, className: 'dmo-group-heading', 'aria-expanded': expanded(g.id), 'aria-disabled': searching, onClick: () => {
-            if (!searching) preferences.update((p) => ({ ...p, collapsed: toggleKey(p.collapsed, groupKey(list, g.id)) }));
-          }, onKeyDown: (e) => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!searching) preferences.update((p) => ({ ...p, collapsed: toggleKey(p.collapsed, groupKey(list, g.id)) })); } } },
+          h('div', { className: 'dmo-group-top', 'data-collapsed': !expanded(g.id) }, orderControls(g.id, g.id), h('div', { role: 'button', tabIndex: 0, className: 'dmo-group-heading', 'aria-expanded': expanded(g.id), 'aria-disabled': searching, onClick: e => toggleGroup(e, g.id),
+            onKeyDown: e => { if (!e.nativeEvent?.isComposing && e.keyCode !== 229 && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleGroup(e, g.id); } } },
             h('span', { 'aria-hidden': true }, expanded(g.id) ? '▾' : '▸'),
             icon('provider', providerIcon(g.id)),
             h('span', { className: 'dmo-group-title', title: `${g.name || g.id} · 服务商 ID：${g.id}${providerNote(prefs, g.id) ? ` · 账号备注：${providerNote(prefs, g.id)}` : ''}` },
@@ -547,7 +568,7 @@ export function makeModelPicker(preferences, iconStore, providerConnection) {
           expanded(g.id) && g.models.map(m => renderRow(g, m)))),
         state.status !== 'loading' && shown.length === 0 && h('p', { className: 'dmo-empty', role: 'status' }, searching ? '该列表中没有匹配模型。可切换另一个列表继续搜索。' : list === 'favorites' ? '暂无收藏。请在任一列表点击模型旁的“☆ 收藏”。收藏不会改变主列表 / 不常用分类。' : list === 'uncommon' ? '暂无不常用模型。请在主列表点击模型旁的“移至不常用”。' : '主列表暂无模型；已移出的模型可在“不常用”列表中找回。')),
       h('div', { className: 'dmo-current' },
-        h('div', null, '当前模型：', currentText),
+        h('div', { className:'dmo-route' }, '当前模型：', currentText, badgeFor(currentModel)),
         !reasoning && labelEffort && h('div', { className: 'dmo-identity' }, `已保留思考强度：${labelEffort}`),
         state.current && state.routable === false && h('div', { className: 'dmo-error', role: 'status' }, '当前模型暂不可用，原选择和思考强度已保留。'),
         reasoning?.efforts?.length > 0 && h('label', { className: 'dmo-effort-label' }, '思考强度', h('select', { className: 'dmo-effort', 'aria-label': '思考强度', value: effort ?? '', disabled: busy,
@@ -555,8 +576,8 @@ export function makeModelPicker(preferences, iconStore, providerConnection) {
           // sending no `reasoningEffort` at all.
           onChange: (e) => { const next = e.target.value; choose(next === '' ? { provider: state.current.provider, model: state.current.model, resetEffort: true } : { provider: state.current.provider, model: state.current.model, reasoningEffort: next }, true); } },
           effort === undefined && h('option', { value: '' }, '服务商默认'),
-          effort !== undefined && !reasoning.efforts.some((x) => x.id === effort) && h('option', { value: effort }, `${effort}（当前值）`),
-          reasoning.efforts.map((x) => h('option', { key: x.id, value: x.id }, x.name || x.id))),
+          effort !== undefined && !levels.some((x) => x.id === effort) && h('option', { value: effort }, `${effort}（当前值）`),
+          levels.map((x) => h('option', { key: x.id, value: x.id }, x.name || x.id))),
           // Only the *pinned* level is a choice; when nothing is pinned the level
           // shown is the adapter's own default, which the directory already reports.
           effortSource === 'probe' && h('span', { className: 'dmo-effort-source' }, '已探测')),
@@ -576,9 +597,13 @@ export function makeModelPicker(preferences, iconStore, providerConnection) {
         probeBlock,
         available && isPrimarySession() && !busy && sessionId && providerConnection && state.current?.provider === 'openai-codex' &&
           h(CurrentProviderOptions, { key: sessionId, directory, connection: providerConnection, sessionId, editable }),
+        h('details', { className:'dmo-settings' }, h('summary', null, '书架设置'),
+      h('p', { className: 'dmo-hint' }, '由你手动整理：移至“不常用”不会删除模型或 API 配置，可随时移回。'),
+        nativeMode && h('button', { type:'button', className:'dmo-tab', disabled: busy, onClick: () => { if (!busy && !inFlight.current) nativeMode(); } }, '使用原生菜单'),
+        nativeMode && h('div', {className:'dmo-identity'}, '切换本窗口的输入栏入口，下次点击打开原生菜单；通过页面右上角恢复书架。'),
         h('div', { className: 'dmo-identity' }, '分类、收藏、备注及折叠偏好保存在当前浏览器；不会自动分类。'),
         h('label', { className: 'dmo-icon-setting' }, h('input', { type: 'checkbox', checked: prefs.iconNetwork, onChange: e => preferences.update(p => ({ ...p, iconNetwork: e.target.checked })) }), '联网下载缺失图标（仅请求图标名称，下载后保存在本地）'),
-        h('div', { className: 'dmo-identity' }, '图标依据目录标识，不验证实际上游。'),
+        h('div', { className: 'dmo-identity' }, '图标依据目录标识，不验证实际上游。')),
         (localError || state.status === 'error' || state.failures?.length > 0) && h('button', { type: 'button', className: 'dmo-tab', onClick: () => { setLocalError(null); Promise.resolve().then(load).catch((e) => setLocalError(String(e.message ?? e))); } }, '重新加载')));
     return h(React.Fragment, null,
       h('div', { ref: trigger, role: 'button', tabIndex: 0, className: 'dmo-trigger', 'aria-label': `${title} · ${currentText}${labelEffort ? ` · ${labelEffort}` : ''}`, 'aria-disabled': locked, 'aria-haspopup': 'dialog', 'aria-expanded': open, 'aria-controls': open ? popupId : undefined, title: `${currentText}${labelEffort ? ` · ${labelEffort}` : ''}`, onClick: () => { if (!locked) toggle(); }, onKeyDown: (e) => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!locked) toggle(); } } },
@@ -701,10 +726,31 @@ function installShelf(ctx) {
     // Primary sessions keep their popup; provider controls have their own session key.
     // Never carry open controls across child sessions or a loss of access.
     const key = child ? JSON.stringify([picker.sessionId, !!locked]) : denied ? 'denied' : 'primary';
-    return h(ModelPicker, { ...picker, locked, key });
+    const resolveBadge = text => {
+      if (typeof text === 'string') return text;
+      try { const name = props.resolveText?.(text); return typeof name === 'string' ? name : null; } catch { return null; }
+    };
+    return h(ModelPicker, { ...picker, locked, key, resolveBadge, nativeMode: !child && hasNative() ? useNative : null });
   }
   let retired = false;
-  const unregister = ctx.slots.register({ name: modelSeat, priority: -100,
+  let recovery = null;
+  function hasNative() {
+    try { return ctx.slots.spec(modelSeat + '.label')?.kind === 'single' && ctx.slots.entries(modelSeat).length === 2; }
+    catch { return false; }
+  }
+  function useNative() {
+    if (retired || recovery || !hasNative()) return;
+    const restore = document.createElement('button');
+    restore.type = 'button'; restore.className = 'dmo-restore'; restore.textContent = '恢复模型书架';
+    restore.onclick = () => {
+      if (retired || recovery !== restore) return;
+      unregister = register(); restore.remove(); recovery = null;
+    };
+    document.body.appendChild(restore);
+    if (!restore.isConnected || !restore.getClientRects().length) { restore.remove(); return; }
+    recovery = restore; unregister(); restore.focus();
+  }
+  const register = () => ctx.slots.register({ name: modelSeat, priority: -100,
     inject: sessionId => {
       if (!retired) {
         try {
@@ -719,5 +765,6 @@ function installShelf(ctx) {
       return {};
     },
   }, ShelfSeat);
-  return unregister;
+  let unregister = register();
+  return () => { retired = true; if (recovery) recovery.remove(); else unregister(); };
 }

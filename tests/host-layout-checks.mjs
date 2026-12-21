@@ -25,6 +25,11 @@ export async function assertShelfGeometry(page) {
 }
 export async function assertFlatFavoritesUnchanged(page) {
   const style=await page.locator('style[data-plugin="dsh-model-shelf"]').textContent(),row=page.locator('.dmo-list > .dmo-row').first();
+  assert.equal(await row.locator('.dmo-id').isVisible(), false);
+  assert.equal(await row.locator('.dmo-row-actions').evaluate(el => getComputedStyle(el).flexDirection), 'row');
+  await row.locator('summary').press('Enter');
+  assert.equal(await row.locator('.dmo-id').isVisible(), true);
+  await row.locator('summary').click();
   try {await apply(page,style.replace(rule,''));const before=await measure(row);await apply(page,style);assert.deepEqual(await measure(row),before);assert.equal(before.paddingLeft,'8px');assert.equal(before.paddingRight,'8px');}
   finally {await apply(page,style);}
 }

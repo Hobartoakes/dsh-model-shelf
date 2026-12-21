@@ -8,7 +8,7 @@ const root = new URL('../', import.meta.url);
 const require = createRequire(import.meta.url);
 const react = await readFile(join(dirname(require.resolve('react/package.json')), 'umd/react.production.min.js'), 'utf8');
 const reactDOM = await readFile(join(dirname(require.resolve('react-dom/package.json')), 'umd/react-dom.production.min.js'), 'utf8');
-const client = await readFile(new URL('lib/client.js', root), 'utf8');
+const client = await readFile(process.env.SHELF_BASELINE_CLIENT || new URL('lib/client.js', root), 'utf8');
 const html = `<!doctype html><meta charset="utf-8"><title>Model organizer test harness</title>
 <style>body{font-family:system-ui;margin:0;background:#fafafa;color:#222}#anchor{position:fixed;bottom:30px;right:30px;padding:14px;background:white;border:1px solid #ddd;border-radius:12px;width:650px}body.dark{--dsw-alias-bg-layer-3:#202126;--dsw-alias-bg-layer-2:#292b30;--dsw-alias-label-primary:#eee;--dsw-alias-label-secondary:#ccc;--dsw-alias-label-tertiary:#aaa;--dsw-alias-border-l1:#444;--dsw-alias-interactive-bg-hover:#30333a;background:#161719;color:#eee}</style>
 <div id="anchor"></div><script>${react}</script><script>${reactDOM}</script>
@@ -83,11 +83,36 @@ try {
   const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const rowKeys = () => page.locator('.dmo-row').evaluateAll(rows => rows.map(row => row.dataset.modelKey));
   const groupIds = () => page.locator('.dmo-group').evaluateAll(rows => rows.map(row => row.dataset.providerId));
+  // Match a 640 x 720 panel with a provider above the expanded group.
+  await page.setViewportSize({width: 750,height:752});
+  await reset();
+  await page.evaluate(() => setState({current:{provider:'deepseek-official',model:'astra-3'},groups:[groups[1],{id:'deepseek-official',name:'DeepSeek API',models:Array.from({length:6},(_,i)=>({id:'astra-'+i,name:'Astra '+i,badge:{text:'推荐'},description:'特色描述',reasoning:{defaultEffort:'high',efforts:[{id:'off'},{id:'high'}]}}))},groups[0]]}));
+  await page.getByText('全部折叠',{exact:true}).click();
+  await page.locator('.dmo-group[data-provider-id="deepseek-official"] .dmo-group-heading').click(); await settle();
+  const count = await page.locator('.dmo-list').evaluate(list=>{
+    const box=list.getBoundingClientRect();
+    return [...list.querySelectorAll('.dmo-row')].filter(r=>r.getBoundingClientRect().top>=box.top-1 && r.getBoundingClientRect().bottom<=box.bottom+1).length;
+  });
+  assert.equal(await page.locator('.dmo-row').count(), 6);
+  console.log('Complete rows:',count); assert.ok(count>=5);
+  await page.locator('.dmo-panel').screenshot({path:fileURLToPath(new URL('tests/artifacts/compact-180.png',root))});
+  assert.equal(await page.locator('.dmo-current .dmo-badge').innerText(),'推荐');
+  assert.equal(await page.locator('.dmo-effort option[value="off"]').count(),0);
+  await page.getByRole('searchbox').press('Enter'); await settle();
+  assert.deepEqual(await page.evaluate(()=>selected),[]);
+  await open(); await page.getByRole('searchbox').fill('特色描述 asr3');
+  assert.equal(await page.locator('.dmo-row').count(),1);
+  await page.locator('.dmo-select').click(); assert.deepEqual(await page.evaluate(()=>selected),[]);
+  await open(); await page.evaluate(()=>setState({pending:{provider:'deepseek-official',model:'astra-4'}}));
+  assert.equal(await page.locator('.dmo-select').first().getAttribute('aria-disabled'),'true');
+  await page.setViewportSize({width:1280,height:1000});
+  ok('compact six-model group, effort policy, no reselect, fuzzy search and pending lock');
   // Download is opt-in; the fixed identity, not a raw model label, is sent.
   await reset();
   await page.evaluate(() => { fetchCalls.length=0; setState({groups:[{id:'huggingface',name:'Hugging Face',models:[{id:'demo',name:'Demo'}]}]}); });
   assert.equal(await page.locator('.dmo-provider-icon[data-icon="default"]').count(), 1);
   assert.equal(await page.evaluate(() => fetchCalls.filter(x=>x.url.includes('unpkg.com')).length), 0);
+  await page.locator('.dmo-settings summary').click();
   await page.getByRole('checkbox',{name:/联网下载缺失图标/}).check();
   await page.locator('.dmo-provider-icon[data-icon="huggingface"]').waitFor();
   await page.locator('.dmo-provider-icon[data-icon="huggingface"]').evaluate(img=>img.decode());
@@ -100,7 +125,9 @@ try {
   ok('icon downloads require opt-in and cached icons work after offline reload');
   // Icons are local, decorative, and preserve provider/model identities.
   await reset();
+  await page.locator('.dmo-settings summary').click();
   assert.ok(await page.getByText('图标依据目录标识，不验证实际上游。', { exact: true }).isVisible());
+  await page.locator('.dmo-settings summary').click();
   const iconNetworkRequests = [];
   const onIconRequest = req => { if (req.resourceType() === 'image' && /^https?:/i.test(req.url())) iconNetworkRequests.push(req.url()); };
   page.on('request', onIconRequest);
@@ -268,6 +295,18 @@ try {
     assert.deepEqual(await rowKeys(), [two, other, one]);
     assert.equal(await page.locator('.dmo-group-heading, .dmo-tools').count(), 0);
     assert.ok((await page.locator('.dmo-row').first().innerText()).includes('Personal route'));
+    const fav = page.locator('.dmo-row').first();
+    assert.match(await fav.innerText(), /服务商乙/);
+    assert.doesNotMatch(await fav.innerText(), /模型 ID：/);
+    for (const part of ['.dmo-order', '.dmo-row-actions']) {
+      assert.equal(await fav.locator(part).evaluate(el => getComputedStyle(el).flexDirection), 'row');
+    }
+    const more = fav.locator('summary');
+    await more.press('Enter');
+    assert.match(await fav.innerText(), /模型 ID：gpt-example-a/);
+    assert.match(await fav.innerText(), /provider-two/);
+    await more.click();
+    assert.equal(await page.evaluate(() => selected.length), 0);
     await page.setViewportSize({ width: 390, height: 600 }); await settle();
     assert.equal(await page.locator('.dmo-panel').evaluate(e => e.scrollWidth <= e.clientWidth), true);
     await page.screenshot({ path: fileURLToPath(new URL('tests/artifacts/flat-favorites-narrow.png', root)) });
@@ -311,7 +350,7 @@ try {
     await page.getByRole('tab', { name: /^收藏/ }).click();
     assert.deepEqual(await rowKeys(), [one]);
     await page.locator('.dmo-select').click(); await page.locator('.dmo-panel').waitFor({ state: 'hidden' });
-    assert.equal(await page.evaluate(() => selected.at(-1).provider), 'provider-one');
+    assert.deepEqual(await page.evaluate(() => selected), [], 'current favorite closes without resubmission');
     await open();
     await page.getByRole('button', { name: '恢复服务商：provider-one', exact: true }).click();
     assert.deepEqual((await saved()).uncommonProviders, []);
@@ -470,7 +509,7 @@ try {
         assert.deepEqual(await orders(), before, `${list}: ${reason} cannot reorder`);
         assert.equal(await page.evaluate(() => selected.length), 0);
         if (await page.locator('.dmo-group-heading[aria-expanded="false"]').count()) await page.locator('.dmo-group-heading[aria-expanded="false"]').first().click();
-        await page.locator('.dmo-select').first().click({ timeout: 2000 });
+        await page.locator('.dmo-select[aria-pressed=false]').first().click({ timeout: 2000 });
         await page.locator('.dmo-panel').waitFor({ state: 'hidden', timeout: 2000 });
         assert.equal(await page.evaluate(() => selected.length), 1, 'next intentional click is not swallowed');
       }
@@ -499,12 +538,20 @@ try {
             const order = container.querySelector('.dmo-order');
             const i = identity.getBoundingClientRect(), a = actions.getBoundingClientRect(), o = order.getBoundingClientRect();
             return { overflow: panel.scrollWidth > panel.clientWidth || panel.querySelector('.dmo-list').scrollWidth > panel.querySelector('.dmo-list').clientWidth,
-              separated: o.right <= i.left && i.right <= a.left, copyable: getComputedStyle(identity).userSelect, draggable: identity.draggable,
+              separated: o.right <= i.left && (i.right <= a.left || i.bottom <= a.top), copyable: getComputedStyle(identity).userSelect, draggable: identity.draggable,
               identity: identity.textContent };
           });
-          assert.equal(layout.overflow, false); assert.equal(layout.separated, true);
+          assert.equal(layout.overflow, false); assert.equal(layout.separated, true, `${list} at ${width}px: controls overlap`);
           assert.equal(layout.copyable, 'text'); assert.equal(layout.draggable, false);
-          assert.ok(layout.identity.includes('provider-one')); assert.ok(layout.identity.includes('Full account identity'));
+          assert.ok(layout.identity.includes(list === 'favorites' ? '服务商甲' : 'provider-one'));
+          assert.ok(layout.identity.includes('Full account identity'));
+          if (list === 'favorites') {
+            const row = page.locator('.dmo-row').first();
+            await row.locator('summary').click();
+            assert.match(await row.innerText(), /provider-one/);
+            assert.equal(await row.locator('.dmo-id').evaluate(el => getComputedStyle(el).userSelect), 'text');
+            await row.locator('summary').click();
+          }
           await page.locator('.dmo-panel').screenshot({ path: fileURLToPath(new URL(`tests/artifacts/order-${list}-${dark ? 'dark' : 'light'}-${width}.png`, root)) });
         }
       }
@@ -534,7 +581,7 @@ try {
   const box = await page.locator('.dmo-panel').boundingBox(); assert.equal(Math.round(box.width), 640); assert.ok(box.height > 360); assert.ok(box.y >= 12 && box.y + box.height <= 988);
   ok('wide/tall popup stays inside viewport and overrides named slot');
   assert.equal(await page.locator('.dmo-row').count(), 18);
-  assert.ok((await page.locator('.dmo-row').first().innerText()).includes('服务商甲 · API 中转（provider-one）'));
+  assert.ok((await page.locator('.dmo-group-heading').first().innerText()).includes('服务商 ID：provider-one'));
   assert.ok((await page.locator('.dmo-row').first().innerText()).includes('模型 ID：gpt-example-a'));
   ok('every row displays provider and exact model ID');
   // Regression screenshots stay in ignored artifacts; never overwrite publication images.
@@ -635,8 +682,8 @@ try {
   await page.getByRole('button', { name: '保存备注', exact: true }).click();
   await page.getByRole('searchbox').fill('示例个人账号 gpt-example-a');
   assert.equal(await page.locator('.dmo-row').count(), 1);
-  assert.ok((await page.locator('.dmo-row').innerText()).includes('provider-two'));
-  assert.ok((await page.locator('.dmo-row').innerText()).includes('账号备注：示例个人账号'));
+  assert.ok((await page.locator('.dmo-group-heading').innerText()).includes('provider-two'));
+  assert.ok((await page.locator('.dmo-group-heading').innerText()).includes('账号备注：示例个人账号'));
   await page.getByRole('button', { name: /^收藏：同平台 API \/ gpt-example-a，账号备注 示例个人账号/ }).click();
   await page.getByRole('tab', { name: '收藏 (1)', exact: true }).click();
   await page.getByRole('searchbox').fill('');
@@ -841,6 +888,7 @@ try {
       ok('cold WorkBuddy child sends nothing; the same primary reads once and shows the existing out-of-list pin without writing');
     } else {
       const verbosity = page.getByLabel('回答详略', {exact:true});
+      await page.locator('.dmo-provider-options summary').click();
       await verbosity.waitFor();
       assert.equal(await verbosity.inputValue(), 'high');
       assert.equal(await page.getByLabel('推理摘要', {exact:true}).inputValue(), 'concise');

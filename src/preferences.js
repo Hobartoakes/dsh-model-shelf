@@ -86,7 +86,14 @@ export function partitionModels(groups, prefs, list, query = '') {
     const key = modelKey(group.id, model.id);
     if (list === 'favorites' ? !favorites.has(key) : isUncommon(prefs, group.id, model.id) !== (list === 'uncommon')) return false;
     const identity = `${group.name ?? ''} ${group.id} ${providerNote(prefs, group.id)} ${model.name ?? ''} ${model.id}`.toLocaleLowerCase();
-    return tokens.every((token) => identity.includes(token));
+    const description = String(model.description ?? '').toLocaleLowerCase();
+    const fuzzy = (text, token) => {
+      let offset = 0;
+      for (const c of token) { offset = text.indexOf(c, offset) + 1; if (!offset) return false; }
+      return true;
+    };
+    return tokens.every(token => identity.includes(token) || description.includes(token) ||
+      (token.length >= 3 && [model.name, model.id].some(s => s && fuzzy(s.toLocaleLowerCase(), token))));
   }) })).filter((group) => group.models.length > 0);
   const byId = new Map(filtered.map((group) => [group.id, group]));
   return orderedKeys(prefs.providerOrder?.[list] ?? [], filtered.map((group) => group.id)).map((id) => byId.get(id));

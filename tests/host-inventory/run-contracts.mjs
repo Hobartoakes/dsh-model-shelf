@@ -36,6 +36,13 @@ try {for(const row of hosts){
    const env=await page.evaluate(mountSeat,{clients:web.clients,names,shelfCode,initial,target});Object.assign(result,env);
    if(env.enabled){
      const trigger=page.locator('.dmo-trigger');await trigger.click();await page.locator('.dmo-panel .dmo-row').first().waitFor({state:'visible'});await page.keyboard.press('Escape');
+      if(row.version==='0.2.3-alpha.1'){
+        await trigger.click(); await page.locator('.dmo-settings summary').click();
+        await page.getByRole('button',{name:'使用原生菜单',exact:true}).click();
+        await page.evaluate(()=>window.seatFixture.assertNative(true));
+        await page.getByRole('button',{name:'恢复模型书架',exact:true}).click();
+        await page.evaluate(()=>window.seatFixture.assertNative(false)); await trigger.waitFor();
+      }
      const route=await page.evaluate(()=>window.seatFixture.verifyRoute());
      const {acknowledgement,...observed}=route; assert.deepEqual(observed,{before:initial,wire:{sessionId:'fixture-session',...target},after:target,childRequests:0}); result.route=route;
      await trigger.click();const choice=page.locator('.dmo-row').filter({has:page.locator('.dmo-select[aria-pressed="false"]')});

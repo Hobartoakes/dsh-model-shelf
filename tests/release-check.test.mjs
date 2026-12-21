@@ -73,15 +73,15 @@ test('pre-pack check accepts the pinned stable package, not a claim of final acc
   assert.match(passes(run()), /打包前.*不代表.*桌面验收/);
 }));
 
-test('1.7.2 pre-pack binds the audited client and still refuses npm', async () => {
+test('1.8.0 pre-pack binds the audited client and still refuses npm', async () => {
   const pkg = JSON.parse(await readFile(join(repo, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.7.2');
-  assert.equal(sha256(await readFile(join(repo, 'lib/client.js'))), 'c5de67cb225a13a0f156ded6396ec0a9c8aac4ca69b1498466bdc04bb60423ee');
+  assert.equal(pkg.version, '1.8.0');
+  assert.equal(sha256(await readFile(join(repo, 'lib/client.js'))), 'af1021c6557ec127c0251c7c1291541c0b742dd635b12082de66620f14bcd22a');
   assert.match(passes(gate(repo)), /打包前.*不代表.*桌面验收/);
   refuses(gate(repo, '--publish'), /不发布到 npm/);
 });
 
-test('1.6.0 cannot claim the new client, and 1.7.2 refuses historical or changed evidence', async () => {
+test('1.6.0 cannot claim the new client, and 1.8.0 refuses historical or changed evidence', async () => {
   await fixture(async f => {
     await f.put('lib/client.js', await readFile(join(repo, 'lib/client.js')));
     refusesOnlyChangedClient(f.run());

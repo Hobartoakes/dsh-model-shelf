@@ -137,8 +137,8 @@ export function makeProviderOptionPanel(React) {
     }, [io, target, canEdit]);
     if (!canEdit || !view.rows.length) return null;
     const scopes = [...new Set(view.rows.map(row => row.option.scope))];
-    return h('section', { className: 'dmo-provider-options', 'aria-label': '服务商选项' },
-      h('strong', null, '服务商选项'), scopes.map(scope => h('p', { key: scope },scope + '。')),
+    return h('details', { className: 'dmo-provider-options', 'aria-label': '服务商选项' },
+      h('summary', null, view.rows.some(row => row.change && !row.result) ? '服务商选项 · 未保存' : '服务商选项'), scopes.map(scope => h('p', { key: scope },scope + '。')),
       view.rows.map(({option, value, change, result}) => {
         const disabled = view.busy || !!result, { id, label } = option;
         const confirmed = result === 'applied' || result === 'saved-not-live';

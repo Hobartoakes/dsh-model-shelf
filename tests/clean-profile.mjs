@@ -143,8 +143,19 @@ async function checkBoot(label, expected) {
       const trigger = page.locator('.dmo-trigger');
       await trigger.waitFor({ state: 'visible', timeout: 30000 }); await trigger.click();
       await page.locator('.dmo-panel').waitFor({ state: 'visible', timeout: 10000 });
+      if (label === 'installed' && expectedVersion === '0.3.0-rc.4') {
+        await page.locator('.dmo-settings summary').click();
+        await page.getByRole('button', { name:'使用原生菜单', exact:true }).click();
+        await trigger.waitFor({state:'detached',timeout:5000});
+        const native = page.getByRole('button', { name:/^选择模型，当前|^请选择模型$|^Select model/ }).first();
+        await native.click({timeout:5000}); await page.locator('[data-model-menu]').waitFor({timeout:5000});
+        await page.keyboard.press('Escape'); await page.getByRole('button',{name:'恢复模型书架',exact:true}).click();
+        await trigger.click({timeout:5000}); await page.locator('.dmo-panel').waitFor();
+        assert.equal(await page.locator('.dmo-restore').count(),0); phase.reversibleNative = true;
+      }
       if (iconNetworkTest && label === 'installed') {
         assert.equal(phase.iconRequests ?? 0, 0, 'No icon request without opt-in');
+        await page.locator('.dmo-settings summary').click();
         await page.getByRole('checkbox', { name: /联网下载缺失图标/ }).check();
         await page.locator('.dmo-provider-icon[data-icon="huggingface"]').waitFor({ state: 'visible', timeout: 30000 });
         assert.equal(phase.iconRequests, 1);
@@ -217,7 +228,11 @@ async function checkBoot(label, expected) {
       phase.compactCandidates = [];
       for (const width of [390, 360, 320]) {
         await page.setViewportSize({ width, height: 800 });
-        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        // The composer can briefly show its icon while measuring the expanded label.
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          for (let i = 0; i < 12; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+        });
         const state = await trigger.evaluate(el => ({ viewportWidth: innerWidth, hostCompact: Boolean(el.closest('[data-model-compact]')), textVariable: getComputedStyle(el).getPropertyValue('--dsh-composer-model-text-display').trim(), iconVariable: getComputedStyle(el).getPropertyValue('--dsh-composer-model-icon-display').trim() }));
         phase.compactCandidates.push(state);
         if (state.hostCompact && state.textVariable === 'none' && state.iconVariable === 'block') break;

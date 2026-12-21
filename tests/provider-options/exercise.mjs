@@ -85,7 +85,7 @@ try {
   assert.equal((await request(plainModel)).reasoning, undefined);
   ui = await shelfBrowser(host, modules, process.argv[3]); const {page,trace} = ui;
   const toggle = () => page.locator('.dmo-trigger').click();
-  const open = async () => { await toggle(); await page.locator('.dmo-panel').waitFor(); };
+  const open = async () => { await toggle(); await page.locator('.dmo-panel').waitFor(); if (await page.evaluate(()=>document.querySelector('.dmo-trigger').getAttribute('aria-label').includes('openai-codex'))) await page.locator('.dmo-provider-options summary').click(); };
   const close = async () => { await page.keyboard.press('Escape'); await page.locator('.dmo-panel').waitFor({ state:'detached' }); };
   const row = id => page.locator('[data-provider-option="' + id + '"]');
   const control = id => row(id).getByRole('combobox');

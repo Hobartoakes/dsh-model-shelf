@@ -65,6 +65,9 @@ export async function mountSeat({ clients, shelfCode, names, initial, target }) 
   const labelSpec = slots.spec(label);const Badge=()=>null;
   if(labelSpec){await mount({inject:['slots'],apply(c){c.slots.inject(label,()=>c.slots.register({name:label},Badge));}});}
   function assertLabel() {check(JSON.stringify(slots.spec(label))===JSON.stringify(labelSpec),'shelf changed native label declaration');if(labelSpec) check(slots.entries(label)[0].component===Badge,'registered native badge was displaced');}
+  const probeKeys = ['options','pane'].map(s => seat+'.'+s).filter(k => slots.spec(k));
+  for (const name of probeKeys) await mount({inject:['slots'],apply(c){c.slots.inject(name,()=>c.slots.register({name,...(name.endsWith('.pane') ? {key:'shelf-test'} : {id:'shelf-test'})},()=>React.createElement('span',null,'probe')));}});
+  function assertNative(expected) { assertLabel();check((winner().component===native.component)===expected,'wrong model seat');for(const key of probeKeys)check(slots.entries(key).length===1,'lost or duplicated '+key);paint(); }
   const getDir=id=>ctx.get('modelDirectories').directoryFor(id);
   const nativeProps=native.inject('fixture-session');
   check(nativeProps.directory===getDir('fixture-session').store,'native store does not belong to published resolver');
@@ -106,6 +109,6 @@ export async function mountSeat({ clients, shelfCode, names, initial, target }) 
     paint(); // keep this shelf fiber mounted through the positive native click
   }
   async function disposeAll(){root.unmount();await fallbackFiber.dispose();await pickerFiber.dispose();check(!slots.spec(label),'native child survived native owner');await ctx.fiber.dispose();}
-  window.seatFixture={paint,verifyRoute,rejectNext:()=>{rejectNext=true;},current:()=>getDir('fixture-session').store.getSnapshot().current,disposeShelf,noCapability,disposeAll,reads:()=>reads,requests};
+  window.seatFixture={assertNative,paint,verifyRoute,rejectNext:()=>{rejectNext=true;},current:()=>getDir('fixture-session').store.getSnapshot().current,disposeShelf,noCapability,disposeAll,reads:()=>reads,requests};
   paint();return {react:React.version,enabled,earlyWire,label:labelSpec??null,missing:(shelf.inject??[]).filter(k=>ctx.get(k)===undefined)};
 }
